@@ -37,6 +37,12 @@
             margin-bottom: 10px;
             text-transform: uppercase;
             letter-spacing: 2px;
+            transition: opacity 0.3s, max-height 0.3s;
+            overflow: hidden;
+        }
+
+        h1.hidden {
+            display: none;
         }
 
         .input-section {
@@ -48,6 +54,12 @@
             background-color: #1a1a1a;
             border: 1px solid #333333;
             border-radius: 4px;
+            transition: opacity 0.3s, max-height 0.3s;
+            overflow: hidden;
+        }
+
+        .input-section.hidden {
+            display: none;
         }
 
         .input-group {
@@ -163,6 +175,29 @@
         .pattern-label {
             text-transform: uppercase;
             letter-spacing: 1px;
+            cursor: text;
+        }
+
+        .pattern-label.editing {
+            display: none;
+        }
+
+        .pattern-label-input {
+            background-color: #000000;
+            border: 2px solid #ff6600;
+            color: #ff6600;
+            padding: 5px 10px;
+            font-family: 'Courier New', 'Roboto Mono', monospace;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            width: 100%;
+            max-width: 300px;
+            display: none;
+        }
+
+        .pattern-label-input.editing {
+            display: block;
         }
 
         .pattern-time {
@@ -250,7 +285,6 @@
         <div class="controls">
             <button class="start-pause" id="startPauseBtn">START</button>
             <button id="resetBtn">RESET</button>
-            <button id="skipBtn">SKIP TO NEXT</button>
         </div>
 
         <div class="status" id="status"></div>
@@ -264,16 +298,19 @@
         let timePerPattern = 0;
         let currentPattern = 0;
         let isRunning = false;
+        let isPaused = false;
         let startTime = null;
         let elapsedTime = 0;
         let animationFrame = null;
         let wakeLock = null;
+        let patternNames = [];
+        let completedPatterns = new Set();
+        let editingPatternIndex = null;
 
         const totalMinutesInput = document.getElementById('totalMinutes');
         const numPatternsInput = document.getElementById('numPatterns');
         const startPauseBtn = document.getElementById('startPauseBtn');
         const resetBtn = document.getElementById('resetBtn');
-        const skipBtn = document.getElementById('skipBtn');
         const patternsContainer = document.getElementById('patternsContainer');
         const statusEl = document.getElementById('status');
 
@@ -285,6 +322,14 @@
             currentPattern = 0;
             elapsedTime = 0;
             isRunning = false;
+            isPaused = false;
+            completedPatterns.clear();
+            
+            // Initialize pattern names
+            patternNames = [];
+            for (let i = 0; i < numPatterns; i++) {
+                patternNames[i] = `Pattern ${i + 1}`;
+            }
             
             renderPatterns();
             updateStatus();
@@ -301,16 +346,32 @@
                 const patternHeader = document.createElement('div');
                 patternHeader.className = 'pattern-header';
                 
+                const labelContainer = document.createElement('div');
+                labelContainer.style.display = 'flex';
+                labelContainer.style.alignItems = 'center';
+                labelContainer.style.gap = '10px';
+                
                 const patternLabel = document.createElement('span');
                 patternLabel.className = 'pattern-label';
-                patternLabel.textContent = `Pattern ${i + 1}`;
+                patternLabel.id = `label-${i}`;
+                patternLabel.textContent = patternNames[i] || `Pattern ${i + 1}`;
+                
+                const patternLabelInput = document.createElement('input');
+                patternLabelInput.type = 'text';
+                patternLabelInput.className = 'pattern-label-input';
+                patternLabelInput.id = `label-input-${i}`;
+                patternLabelInput.value = patternNames[i] || `Pattern ${i + 1}`;
+                patternLabelInput.maxLength = 30;
+                
+                labelContainer.appendChild(patternLabel);
+                labelContainer.appendChild(patternLabelInput);
                 
                 const patternTime = document.createElement('span');
                 patternTime.className = 'pattern-time';
                 patternTime.id = `time-${i}`;
                 patternTime.textContent = formatTime(timePerPattern);
                 
-                patternHeader.appendChild(patternLabel);
+                patternHeader.appendChild(labelContainer);
                 patternHeader.appendChild(patternTime);
                 
                 const progressBarContainer = document.createElement('div');
@@ -325,9 +386,31 @@
                 patternItem.appendChild(patternHeader);
                 patternItem.appendChild(progressBarContainer);
                 
-                patternItem.addEventListener('click', () => {
-                    if (!isRunning) {
-                        jumpToPattern(i);
+                // Click handler: jump when running/paused, rename when stopped
+                patternItem.addEventListener('click', (e) => {
+                    // Don't trigger if clicking on the input field
+                    if (e.target === patternLabelInput) return;
+                    
+                    if (isRunning || isPaused) {
+                        // Jump to pattern and continue playing
+                        jumpToPatternAndPlay(i);
+                    } else {
+                        // Enter rename mode
+                        enterRenameMode(i);
+                    }
+                });
+                
+                // Handle input field events
+                patternLabelInput.addEventListener('blur', () => {
+                    exitRenameMode(i);
+                });
+                
+                patternLabelInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        exitRenameMode(i);
+                    } else if (e.key === 'Escape') {
+                        patternLabelInput.value = patternNames[i] || `Pattern ${i + 1}`;
+                        exitRenameMode(i);
                     }
                 });
                 
@@ -344,12 +427,51 @@
             return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
         }
 
+        // Enter rename mode
+        function enterRenameMode(patternIndex) {
+            if (isRunning || isPaused) return;
+            
+            // Exit any other rename mode
+            if (editingPatternIndex !== null && editingPatternIndex !== patternIndex) {
+                exitRenameMode(editingPatternIndex);
+            }
+            
+            editingPatternIndex = patternIndex;
+            const label = document.getElementById(`label-${patternIndex}`);
+            const input = document.getElementById(`label-input-${patternIndex}`);
+            
+            if (label && input) {
+                label.classList.add('editing');
+                input.classList.add('editing');
+                input.focus();
+                input.select();
+            }
+        }
+
+        // Exit rename mode
+        function exitRenameMode(patternIndex) {
+            const label = document.getElementById(`label-${patternIndex}`);
+            const input = document.getElementById(`label-input-${patternIndex}`);
+            
+            if (label && input) {
+                const newName = input.value.trim() || `Pattern ${patternIndex + 1}`;
+                patternNames[patternIndex] = newName;
+                label.textContent = newName;
+                label.classList.remove('editing');
+                input.classList.remove('editing');
+            }
+            
+            if (editingPatternIndex === patternIndex) {
+                editingPatternIndex = null;
+            }
+        }
+
         // Update pattern states
         function updatePatternStates() {
             const patternItems = document.querySelectorAll('.pattern-item');
             patternItems.forEach((item, index) => {
                 item.classList.remove('active', 'completed');
-                if (index < currentPattern) {
+                if (completedPatterns.has(index)) {
                     item.classList.add('completed');
                 } else if (index === currentPattern) {
                     item.classList.add('active');
@@ -359,31 +481,100 @@
 
         // Update progress bars
         function updateProgress() {
-            if (!isRunning) return;
+            if (!isRunning) {
+                return;
+            }
 
             const now = Date.now();
             const currentElapsed = (now - startTime) / 1000 + elapsedTime;
             
-            // Calculate which pattern we're on
+            // Calculate which pattern we're on based on elapsed time
             const totalElapsed = currentElapsed;
-            const newCurrentPattern = Math.min(
+            const calculatedPattern = Math.min(
                 Math.floor(totalElapsed / timePerPattern),
                 numPatterns - 1
             );
             
-            if (newCurrentPattern !== currentPattern) {
-                currentPattern = newCurrentPattern;
+            // If we've moved to a new pattern based on time, mark previous as completed
+            if (calculatedPattern > currentPattern) {
+                // Mark all patterns up to (but not including) calculatedPattern as completed
+                for (let i = currentPattern; i < calculatedPattern; i++) {
+                    completedPatterns.add(i);
+                }
+                currentPattern = calculatedPattern;
                 updatePatternStates();
                 
-                // If we've completed all patterns, stop
-                if (currentPattern >= numPatterns) {
+                // Check if all patterns are now completed
+                if (completedPatterns.size >= numPatterns) {
+                    stop();
+                    return;
+                }
+                
+                // If the new current pattern is already completed, find next uncompleted
+                if (completedPatterns.has(currentPattern)) {
+                    const nextUncompleted = findNextUncompletedPattern();
+                    if (nextUncompleted !== null) {
+                        jumpToPatternAndPlay(nextUncompleted);
+                        return;
+                    } else {
+                        // All patterns completed
+                        stop();
+                        return;
+                    }
+                }
+            }
+            
+            // Check if we've exceeded total time
+            if (totalElapsed >= totalMinutes * 60) {
+                // Mark all remaining patterns as completed
+                for (let i = 0; i < numPatterns; i++) {
+                    completedPatterns.add(i);
+                }
+                updatePatternStates();
+                stop();
+                return;
+            }
+            
+            // If current pattern is already completed (shouldn't happen normally, but handle it)
+            if (completedPatterns.has(currentPattern)) {
+                const nextUncompleted = findNextUncompletedPattern();
+                if (nextUncompleted !== null) {
+                    jumpToPatternAndPlay(nextUncompleted);
+                    return;
+                } else {
+                    // All patterns completed
+                    stop();
+                    return;
+                }
+            }
+            
+            // Calculate time in current pattern
+            const timeInCurrentPattern = totalElapsed % timePerPattern;
+            
+            // Check if current pattern has completed (reached 100%)
+            if (timeInCurrentPattern >= timePerPattern) {
+                completedPatterns.add(currentPattern);
+                updatePatternStates();
+                
+                // Check if all patterns are now completed
+                if (completedPatterns.size >= numPatterns) {
+                    stop();
+                    return;
+                }
+                
+                // Find next uncompleted pattern
+                const nextUncompleted = findNextUncompletedPattern();
+                if (nextUncompleted !== null) {
+                    jumpToPatternAndPlay(nextUncompleted);
+                    return;
+                } else {
+                    // All patterns completed
                     stop();
                     return;
                 }
             }
             
             // Update current pattern progress
-            const timeInCurrentPattern = totalElapsed % timePerPattern;
             const progress = Math.min((timeInCurrentPattern / timePerPattern) * 100, 100);
             
             const progressBar = document.getElementById(`progress-${currentPattern}`);
@@ -405,8 +596,8 @@
                 }
             }
             
-            // Update completed patterns
-            for (let i = 0; i < currentPattern; i++) {
+            // Update completed patterns visually
+            completedPatterns.forEach(i => {
                 const progressBar = document.getElementById(`progress-${i}`);
                 if (progressBar) {
                     progressBar.style.width = '100%';
@@ -416,27 +607,26 @@
                 if (timeEl) {
                     timeEl.textContent = '00:00';
                 }
-            }
+            });
             
             updateStatus();
             animationFrame = requestAnimationFrame(updateProgress);
         }
 
+        // Find next uncompleted pattern
+        function findNextUncompletedPattern() {
+            for (let i = 0; i < numPatterns; i++) {
+                if (!completedPatterns.has(i)) {
+                    return i;
+                }
+            }
+            return null;
+        }
+
         // Update status text
         function updateStatus() {
-            if (!isRunning) {
-                statusEl.textContent = 'Ready';
-                return;
-            }
-            
-            const totalElapsed = (Date.now() - startTime) / 1000 + elapsedTime;
-            const totalRemaining = (totalMinutes * 60) - totalElapsed;
-            
-            if (totalRemaining <= 0) {
-                statusEl.textContent = 'Set Complete';
-            } else {
-                statusEl.textContent = `Pattern ${currentPattern + 1} of ${numPatterns} • ${formatTime(totalRemaining)} remaining`;
-            }
+            // Status text is no longer displayed - progress bars show all the info
+            statusEl.textContent = '';
         }
 
         // Start timer
@@ -446,14 +636,55 @@
                 return;
             }
             
-            if (currentPattern >= numPatterns) {
+            // Ensure timePerPattern is valid
+            if (!timePerPattern || timePerPattern <= 0) {
+                initialize();
+                if (!timePerPattern || timePerPattern <= 0) {
+                    console.error('Invalid timePerPattern:', timePerPattern);
+                    return;
+                }
+            }
+            
+            // Check if all patterns are completed
+            if (completedPatterns.size >= numPatterns) {
                 reset();
                 return;
             }
             
+            // If current pattern is completed, jump to first uncompleted
+            if (completedPatterns.has(currentPattern)) {
+                const nextUncompleted = findNextUncompletedPattern();
+                if (nextUncompleted !== null) {
+                    // Set running state before jumping so it will start playing
+                    isRunning = true;
+                    isPaused = false;
+                    startPauseBtn.textContent = 'PAUSE';
+                    hideInputSection();
+                    hideTitle();
+                    
+                    // Request wake lock
+                    try {
+                        if ('wakeLock' in navigator) {
+                            wakeLock = await navigator.wakeLock.request('screen');
+                            wakeLock.addEventListener('release', () => {
+                                console.log('Wake lock released');
+                            });
+                        }
+                    } catch (err) {
+                        console.log('Wake lock not supported or failed:', err);
+                    }
+                    
+                    jumpToPatternAndPlay(nextUncompleted);
+                    return;
+                }
+            }
+            
             isRunning = true;
+            isPaused = false;
             startTime = Date.now();
             startPauseBtn.textContent = 'PAUSE';
+            hideInputSection();
+            hideTitle();
             
             // Request wake lock
             try {
@@ -470,15 +701,50 @@
             updateProgress();
         }
 
+        // Show input section
+        function showInputSection() {
+            const inputSection = document.querySelector('.input-section');
+            if (inputSection) {
+                inputSection.classList.remove('hidden');
+            }
+        }
+
+        // Hide input section
+        function hideInputSection() {
+            const inputSection = document.querySelector('.input-section');
+            if (inputSection) {
+                inputSection.classList.add('hidden');
+            }
+        }
+
+        // Show title
+        function showTitle() {
+            const title = document.querySelector('h1');
+            if (title) {
+                title.classList.remove('hidden');
+            }
+        }
+
+        // Hide title
+        function hideTitle() {
+            const title = document.querySelector('h1');
+            if (title) {
+                title.classList.add('hidden');
+            }
+        }
+
         // Pause timer
         function pause() {
             if (!isRunning) return;
             
             isRunning = false;
+            isPaused = true;
             const now = Date.now();
             elapsedTime += (now - startTime) / 1000;
             startTime = null;
             startPauseBtn.textContent = 'START';
+            showInputSection();
+            showTitle();
             
             // Release wake lock
             if (wakeLock) {
@@ -497,7 +763,7 @@
         // Stop timer (called when all patterns complete)
         function stop() {
             pause();
-            statusEl.textContent = 'Set Complete';
+            statusEl.textContent = '';
         }
 
         // Reset timer
@@ -506,6 +772,9 @@
             currentPattern = 0;
             elapsedTime = 0;
             startTime = null;
+            completedPatterns.clear();
+            showInputSection();
+            showTitle();
             
             // Reset all progress bars
             for (let i = 0; i < numPatterns; i++) {
@@ -524,29 +793,65 @@
             updateStatus();
         }
 
-        // Skip to next pattern
-        function skipToNext() {
-            if (!isRunning) return;
+        // Jump to specific pattern and continue playing (when running/paused)
+        function jumpToPatternAndPlay(patternIndex) {
+            if (patternIndex < 0 || patternIndex >= numPatterns) return;
+            if (completedPatterns.has(patternIndex)) return; // Don't jump to completed patterns
             
-            // Calculate elapsed time up to end of current pattern
-            const now = Date.now();
-            const currentElapsed = (now - startTime) / 1000 + elapsedTime;
-            const currentPatternElapsed = currentElapsed % timePerPattern;
-            const timeToAdd = timePerPattern - currentPatternElapsed;
+            const wasRunning = isRunning;
             
-            elapsedTime += timeToAdd;
-            startTime = Date.now();
-            
-            // Force update
-            if (animationFrame) {
-                cancelAnimationFrame(animationFrame);
+            // If running, pause briefly to update elapsed time
+            if (isRunning && startTime) {
+                const now = Date.now();
+                elapsedTime += (now - startTime) / 1000;
             }
-            updateProgress();
+            
+            // Calculate elapsed time to reach this pattern
+            currentPattern = patternIndex;
+            elapsedTime = patternIndex * timePerPattern;
+            
+            // Update progress bars
+            for (let i = 0; i < numPatterns; i++) {
+                const progressBar = document.getElementById(`progress-${i}`);
+                if (progressBar) {
+                    if (completedPatterns.has(i)) {
+                        progressBar.style.width = '100%';
+                    } else if (i === patternIndex) {
+                        progressBar.style.width = '0%';
+                    } else {
+                        progressBar.style.width = '0%';
+                    }
+                    progressBar.classList.remove('warning');
+                }
+                const timeEl = document.getElementById(`time-${i}`);
+                if (timeEl) {
+                    if (completedPatterns.has(i)) {
+                        timeEl.textContent = '00:00';
+                    } else if (i === patternIndex) {
+                        timeEl.textContent = formatTime(timePerPattern);
+                    } else {
+                        timeEl.textContent = formatTime(timePerPattern);
+                    }
+                }
+            }
+            
+            updatePatternStates();
+            
+            // Resume playing if it was running (or should be running)
+            if (wasRunning || isRunning) {
+                startTime = Date.now();
+                if (animationFrame) {
+                    cancelAnimationFrame(animationFrame);
+                }
+                updateProgress();
+            } else {
+                updateStatus();
+            }
         }
 
-        // Jump to specific pattern
+        // Jump to specific pattern (only when stopped, for initial positioning)
         function jumpToPattern(patternIndex) {
-            if (isRunning) return;
+            if (isRunning || isPaused) return;
             if (patternIndex < 0 || patternIndex >= numPatterns) return;
             
             currentPattern = patternIndex;
@@ -558,10 +863,13 @@
                 if (progressBar) {
                     if (i < patternIndex) {
                         progressBar.style.width = '100%';
+                        completedPatterns.add(i);
                     } else if (i === patternIndex) {
                         progressBar.style.width = '0%';
+                        completedPatterns.delete(i);
                     } else {
                         progressBar.style.width = '0%';
+                        completedPatterns.delete(i);
                     }
                     progressBar.classList.remove('warning');
                 }
@@ -594,7 +902,6 @@
 
         startPauseBtn.addEventListener('click', start);
         resetBtn.addEventListener('click', reset);
-        skipBtn.addEventListener('click', skipToNext);
 
         // Handle visibility change (release wake lock when page is hidden)
         document.addEventListener('visibilitychange', () => {
@@ -607,6 +914,16 @@
                 }).catch(err => {
                     console.log('Wake lock request failed:', err);
                 });
+            }
+        });
+
+        // Exit rename mode when clicking outside
+        document.addEventListener('click', (e) => {
+            if (editingPatternIndex !== null) {
+                const input = document.getElementById(`label-input-${editingPatternIndex}`);
+                if (input && !input.contains(e.target) && e.target.closest('.pattern-item')?.dataset.patternIndex !== String(editingPatternIndex)) {
+                    exitRenameMode(editingPatternIndex);
+                }
             }
         });
 
