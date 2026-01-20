@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Set Pattern Timer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', 'Roboto Mono', monospace;
+            background-color: #000000;
+            color: #ff6600;
+            padding: 20px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        h1 {
+            text-align: center;
+            color: #ff6600;
+            font-size: 2rem;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .input-section {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+            padding: 20px;
+            background-color: #1a1a1a;
+            border: 1px solid #333333;
+            border-radius: 4px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        label {
+            color: #888888;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        input {
+            background-color: #000000;
+            border: 1px solid #333333;
+            color: #ff6600;
+            padding: 12px;
+            font-family: 'Courier New', 'Roboto Mono', monospace;
+            font-size: 1.2rem;
+            width: 150px;
+            text-align: center;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #ff6600;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background-color: #1a1a1a;
+            border: 2px solid #ff6600;
+            color: #ff6600;
+            padding: 20px 40px;
+            font-family: 'Courier New', 'Roboto Mono', monospace;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: all 0.3s;
+            min-width: 150px;
+            min-height: 60px;
+        }
+
+        button:hover {
+            background-color: #ff6600;
+            color: #000000;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        .start-pause {
+            background-color: #ff6600;
+            color: #000000;
+            font-size: 1.5rem;
+            min-width: 200px;
+        }
+
+        .start-pause:hover {
+            background-color: #ff8833;
+        }
+
+        .patterns-container {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .pattern-item {
+            background-color: #1a1a1a;
+            border: 1px solid #333333;
+            padding: 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .pattern-item:hover {
+            border-color: #ff6600;
+        }
+
+        .pattern-item.active {
+            border-color: #ff6600;
+            border-width: 2px;
+        }
+
+        .pattern-item.completed {
+            opacity: 0.7;
+        }
+
+        .pattern-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            color: #888888;
+            font-size: 0.9rem;
+        }
+
+        .pattern-label {
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .pattern-time {
+            color: #ff6600;
+        }
+
+        .progress-bar-container {
+            width: 100%;
+            height: 40px;
+            background-color: #000000;
+            border: 1px solid #333333;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background-color: #ff6600;
+            width: 0%;
+            transition: width 0.1s linear;
+            position: relative;
+        }
+
+        .progress-bar.warning {
+            background-color: #ff3300;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.6;
+            }
+        }
+
+        .status {
+            text-align: center;
+            color: #888888;
+            font-size: 1rem;
+            margin-top: 10px;
+            min-height: 24px;
+        }
+
+        @media (max-width: 600px) {
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            button {
+                padding: 18px 30px;
+                font-size: 1rem;
+                min-width: 120px;
+                min-height: 55px;
+            }
+
+            .start-pause {
+                font-size: 1.2rem;
+                min-width: 180px;
+            }
+
+            input {
+                width: 120px;
+                font-size: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Live Set Pattern Timer</h1>
+        
+        <div class="input-section">
+            <div class="input-group">
+                <label for="totalMinutes">Total Set Length (minutes)</label>
+                <input type="number" id="totalMinutes" min="1" value="30" step="1">
+            </div>
+            <div class="input-group">
+                <label for="numPatterns">Number of Patterns</label>
+                <input type="number" id="numPatterns" min="1" value="8" step="1">
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="start-pause" id="startPauseBtn">START</button>
+            <button id="resetBtn">RESET</button>
+            <button id="skipBtn">SKIP TO NEXT</button>
+        </div>
+
+        <div class="status" id="status"></div>
+
+        <div class="patterns-container" id="patternsContainer"></div>
+    </div>
+
+    <script>
+        let totalMinutes = 30;
+        let numPatterns = 8;
+        let timePerPattern = 0;
+        let currentPattern = 0;
+        let isRunning = false;
+        let startTime = null;
+        let elapsedTime = 0;
+        let animationFrame = null;
+        let wakeLock = null;
+
+        const totalMinutesInput = document.getElementById('totalMinutes');
+        const numPatternsInput = document.getElementById('numPatterns');
+        const startPauseBtn = document.getElementById('startPauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const skipBtn = document.getElementById('skipBtn');
+        const patternsContainer = document.getElementById('patternsContainer');
+        const statusEl = document.getElementById('status');
+
+        // Initialize
+        function initialize() {
+            totalMinutes = parseFloat(totalMinutesInput.value) || 30;
+            numPatterns = parseInt(numPatternsInput.value) || 8;
+            timePerPattern = (totalMinutes * 60) / numPatterns;
+            currentPattern = 0;
+            elapsedTime = 0;
+            isRunning = false;
+            
+            renderPatterns();
+            updateStatus();
+        }
+
+        // Render pattern bars
+        function renderPatterns() {
+            patternsContainer.innerHTML = '';
+            for (let i = 0; i < numPatterns; i++) {
+                const patternItem = document.createElement('div');
+                patternItem.className = 'pattern-item';
+                patternItem.dataset.patternIndex = i;
+                
+                const patternHeader = document.createElement('div');
+                patternHeader.className = 'pattern-header';
+                
+                const patternLabel = document.createElement('span');
+                patternLabel.className = 'pattern-label';
+                patternLabel.textContent = `Pattern ${i + 1}`;
+                
+                const patternTime = document.createElement('span');
+                patternTime.className = 'pattern-time';
+                patternTime.id = `time-${i}`;
+                patternTime.textContent = formatTime(timePerPattern);
+                
+                patternHeader.appendChild(patternLabel);
+                patternHeader.appendChild(patternTime);
+                
+                const progressBarContainer = document.createElement('div');
+                progressBarContainer.className = 'progress-bar-container';
+                
+                const progressBar = document.createElement('div');
+                progressBar.className = 'progress-bar';
+                progressBar.id = `progress-${i}`;
+                
+                progressBarContainer.appendChild(progressBar);
+                
+                patternItem.appendChild(patternHeader);
+                patternItem.appendChild(progressBarContainer);
+                
+                patternItem.addEventListener('click', () => {
+                    if (!isRunning) {
+                        jumpToPattern(i);
+                    }
+                });
+                
+                patternsContainer.appendChild(patternItem);
+            }
+            
+            updatePatternStates();
+        }
+
+        // Format time as MM:SS
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // Update pattern states
+        function updatePatternStates() {
+            const patternItems = document.querySelectorAll('.pattern-item');
+            patternItems.forEach((item, index) => {
+                item.classList.remove('active', 'completed');
+                if (index < currentPattern) {
+                    item.classList.add('completed');
+                } else if (index === currentPattern) {
+                    item.classList.add('active');
+                }
+            });
+        }
+
+        // Update progress bars
+        function updateProgress() {
+            if (!isRunning) return;
+
+            const now = Date.now();
+            const currentElapsed = (now - startTime) / 1000 + elapsedTime;
+            
+            // Calculate which pattern we're on
+            const totalElapsed = currentElapsed;
+            const newCurrentPattern = Math.min(
+                Math.floor(totalElapsed / timePerPattern),
+                numPatterns - 1
+            );
+            
+            if (newCurrentPattern !== currentPattern) {
+                currentPattern = newCurrentPattern;
+                updatePatternStates();
+                
+                // If we've completed all patterns, stop
+                if (currentPattern >= numPatterns) {
+                    stop();
+                    return;
+                }
+            }
+            
+            // Update current pattern progress
+            const timeInCurrentPattern = totalElapsed % timePerPattern;
+            const progress = Math.min((timeInCurrentPattern / timePerPattern) * 100, 100);
+            
+            const progressBar = document.getElementById(`progress-${currentPattern}`);
+            if (progressBar) {
+                progressBar.style.width = `${progress}%`;
+                
+                // Check if 15 seconds remaining
+                const timeRemaining = timePerPattern - timeInCurrentPattern;
+                if (timeRemaining <= 15 && timeRemaining > 0) {
+                    progressBar.classList.add('warning');
+                } else {
+                    progressBar.classList.remove('warning');
+                }
+                
+                // Update time display
+                const timeEl = document.getElementById(`time-${currentPattern}`);
+                if (timeEl) {
+                    timeEl.textContent = formatTime(Math.max(0, timeRemaining));
+                }
+            }
+            
+            // Update completed patterns
+            for (let i = 0; i < currentPattern; i++) {
+                const progressBar = document.getElementById(`progress-${i}`);
+                if (progressBar) {
+                    progressBar.style.width = '100%';
+                    progressBar.classList.remove('warning');
+                }
+                const timeEl = document.getElementById(`time-${i}`);
+                if (timeEl) {
+                    timeEl.textContent = '00:00';
+                }
+            }
+            
+            updateStatus();
+            animationFrame = requestAnimationFrame(updateProgress);
+        }
+
+        // Update status text
+        function updateStatus() {
+            if (!isRunning) {
+                statusEl.textContent = 'Ready';
+                return;
+            }
+            
+            const totalElapsed = (Date.now() - startTime) / 1000 + elapsedTime;
+            const totalRemaining = (totalMinutes * 60) - totalElapsed;
+            
+            if (totalRemaining <= 0) {
+                statusEl.textContent = 'Set Complete';
+            } else {
+                statusEl.textContent = `Pattern ${currentPattern + 1} of ${numPatterns} • ${formatTime(totalRemaining)} remaining`;
+            }
+        }
+
+        // Start timer
+        async function start() {
+            if (isRunning) {
+                pause();
+                return;
+            }
+            
+            if (currentPattern >= numPatterns) {
+                reset();
+                return;
+            }
+            
+            isRunning = true;
+            startTime = Date.now();
+            startPauseBtn.textContent = 'PAUSE';
+            
+            // Request wake lock
+            try {
+                if ('wakeLock' in navigator) {
+                    wakeLock = await navigator.wakeLock.request('screen');
+                    wakeLock.addEventListener('release', () => {
+                        console.log('Wake lock released');
+                    });
+                }
+            } catch (err) {
+                console.log('Wake lock not supported or failed:', err);
+            }
+            
+            updateProgress();
+        }
+
+        // Pause timer
+        function pause() {
+            if (!isRunning) return;
+            
+            isRunning = false;
+            const now = Date.now();
+            elapsedTime += (now - startTime) / 1000;
+            startTime = null;
+            startPauseBtn.textContent = 'START';
+            
+            // Release wake lock
+            if (wakeLock) {
+                wakeLock.release();
+                wakeLock = null;
+            }
+            
+            if (animationFrame) {
+                cancelAnimationFrame(animationFrame);
+                animationFrame = null;
+            }
+            
+            updateStatus();
+        }
+
+        // Stop timer (called when all patterns complete)
+        function stop() {
+            pause();
+            statusEl.textContent = 'Set Complete';
+        }
+
+        // Reset timer
+        function reset() {
+            pause();
+            currentPattern = 0;
+            elapsedTime = 0;
+            startTime = null;
+            
+            // Reset all progress bars
+            for (let i = 0; i < numPatterns; i++) {
+                const progressBar = document.getElementById(`progress-${i}`);
+                if (progressBar) {
+                    progressBar.style.width = '0%';
+                    progressBar.classList.remove('warning');
+                }
+                const timeEl = document.getElementById(`time-${i}`);
+                if (timeEl) {
+                    timeEl.textContent = formatTime(timePerPattern);
+                }
+            }
+            
+            updatePatternStates();
+            updateStatus();
+        }
+
+        // Skip to next pattern
+        function skipToNext() {
+            if (!isRunning) return;
+            
+            // Calculate elapsed time up to end of current pattern
+            const now = Date.now();
+            const currentElapsed = (now - startTime) / 1000 + elapsedTime;
+            const currentPatternElapsed = currentElapsed % timePerPattern;
+            const timeToAdd = timePerPattern - currentPatternElapsed;
+            
+            elapsedTime += timeToAdd;
+            startTime = Date.now();
+            
+            // Force update
+            if (animationFrame) {
+                cancelAnimationFrame(animationFrame);
+            }
+            updateProgress();
+        }
+
+        // Jump to specific pattern
+        function jumpToPattern(patternIndex) {
+            if (isRunning) return;
+            if (patternIndex < 0 || patternIndex >= numPatterns) return;
+            
+            currentPattern = patternIndex;
+            elapsedTime = patternIndex * timePerPattern;
+            
+            // Update progress bars
+            for (let i = 0; i < numPatterns; i++) {
+                const progressBar = document.getElementById(`progress-${i}`);
+                if (progressBar) {
+                    if (i < patternIndex) {
+                        progressBar.style.width = '100%';
+                    } else if (i === patternIndex) {
+                        progressBar.style.width = '0%';
+                    } else {
+                        progressBar.style.width = '0%';
+                    }
+                    progressBar.classList.remove('warning');
+                }
+                const timeEl = document.getElementById(`time-${i}`);
+                if (timeEl) {
+                    if (i < patternIndex) {
+                        timeEl.textContent = '00:00';
+                    } else {
+                        timeEl.textContent = formatTime(timePerPattern);
+                    }
+                }
+            }
+            
+            updatePatternStates();
+            updateStatus();
+        }
+
+        // Event listeners
+        totalMinutesInput.addEventListener('change', () => {
+            if (!isRunning) {
+                initialize();
+            }
+        });
+
+        numPatternsInput.addEventListener('change', () => {
+            if (!isRunning) {
+                initialize();
+            }
+        });
+
+        startPauseBtn.addEventListener('click', start);
+        resetBtn.addEventListener('click', reset);
+        skipBtn.addEventListener('click', skipToNext);
+
+        // Handle visibility change (release wake lock when page is hidden)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && wakeLock) {
+                wakeLock.release();
+                wakeLock = null;
+            } else if (!document.hidden && isRunning && 'wakeLock' in navigator) {
+                navigator.wakeLock.request('screen').then(wl => {
+                    wakeLock = wl;
+                }).catch(err => {
+                    console.log('Wake lock request failed:', err);
+                });
+            }
+        });
+
+        // Initialize on load
+        initialize();
+    </script>
+</body>
+</html>
